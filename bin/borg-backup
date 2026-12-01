@@ -147,16 +147,35 @@ check_user_session() {
   return
 }
 
+# A forwarded gpg-agent accepts only restricted connections: it will decrypt,
+# but its passphrase cache can be neither read nor changed from this side.
+# Unlocking the key is then up to the machine the agent runs on.
+agent_is_forwarded() {
+  gpg-connect-agent --no-autostart 'getinfo restricted' /bye 2>/dev/null | grep -qx 'OK'
+}
+
 check_gpg_agent() {
   declare \
-    keygrips=($(gpg --list-secret-keys --with-keygrip --with-colons "$GPG_KEY_NAME" | awk -F: '/^grp:/ {print $10}')) \
-    keyinfo
+    keygrips keyinfo
+
+  ! agent_is_forwarded || return 0
+
+  keygrips=($(gpg --list-secret-keys --with-keygrip --with-colons "$GPG_KEY_NAME" | awk -F: '/^grp:/ {print $10}'))
 
   [[ ${#keygrips[@]} -ge 2 ]] || die "GPG Key is missing!"
 
   keyinfo=( $(gpg-connect-agent "keyinfo ${keygrips[1]}" /bye 2>/dev/null) )
 
   [[ "${keyinfo[6]}" == '1' ]] || die "GPG passphrase not cached in agent"
+
+  return
+}
+
+# Fail here, with the real reason, rather than later on the empty values a
+# failed decryption leaves behind.
+check_secrets() {
+  pass show smb/data &>/dev/null && pass show repo/data &>/dev/null \
+    || die "Unable to decrypt the backup secrets"
 
   return
 }
@@ -281,6 +300,7 @@ build_excludes() {
 # ────────────────────────────────────────────────────────────────────────────────
 check_user_session
 check_gpg_agent
+check_secrets
 
 [[ -r $CONFIG_FILE ]] && source $CONFIG_FILE || die "Config file:[$CONFIG_FILE] not found or parse error"
 INCLUDES=( ${INCLUDES//,/ } )

@@ -9,6 +9,17 @@ CACHE_TTL=34560000
 
 
 # ────────────────────────────────────────────────────────────────────────────────
+# Helpers
+# ────────────────────────────────────────────────────────────────────────────────
+# A forwarded gpg-agent accepts only restricted connections: it will decrypt,
+# but its passphrase cache can be neither read nor changed from this side.
+# Unlocking the key is then up to the machine the agent runs on.
+agent_is_forwarded() {
+  gpg-connect-agent --no-autostart 'getinfo restricted' /bye 2>/dev/null | grep -qx 'OK'
+}
+
+
+# ────────────────────────────────────────────────────────────────────────────────
 # Commands
 # ────────────────────────────────────────────────────────────────────────────────
 cache_passphrase() {
@@ -58,6 +69,7 @@ clear_passphrase(){
 # Dispatch
 # ────────────────────────────────────────────────────────────────────────────────
 [[ -r "$CONFIG_FILE" ]] || exit 0
+! agent_is_forwarded || exit 0
 
 case $ACTION in
   'cache') cache_passphrase;;

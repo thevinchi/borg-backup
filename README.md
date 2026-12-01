@@ -44,9 +44,22 @@ borg-backup -h|--help
 
 - `borg-backup@.service`: Runs the backup for a user.
 - `borg-backup@.timer`: Schedules hourly backups.
-- `borg-backup-passphrase@.service`: Clears the cached GPG passphrase from the `gpg-agent` on session logout.
+- `borg-backup-passphrase@.service`: Clears the cached GPG passphrase from the `gpg-agent` on session logout. Does nothing with a forwarded gpg-agent.
 
 The `install.sh` script automatically enables and starts the required services and timers for the current user.
+
+## Using a forwarded gpg-agent
+
+The key that protects the password store does not have to live on the machine being backed up. If `gpg` on this machine talks to a forwarded gpg-agent (see [GnuPG agent forwarding](https://wiki.gnupg.org/AgentForwarding)), the scripts detect it and adapt:
+
+- The login prompt and the logout cleanup are skipped. A forwarded agent does not let its passphrase cache be changed remotely, so unlocking the key is up to the machine the agent runs on.
+- `borg-backup` no longer checks that the key is present and unlocked before it starts, because a forwarded agent does not report that. It asks for the secrets and stops if they cannot be decrypted. If the key is locked, expect a passphrase prompt on the machine that runs the agent.
+
+The password store must be encrypted to a key the forwarded agent holds. To switch an existing store over, import that key's public half and re-encrypt:
+
+```bash
+PASSWORD_STORE_DIR=~/.config/borg-backup/.password-store pass init <key-id>
+```
 
 ## Configuration
 
